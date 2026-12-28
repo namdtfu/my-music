@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import {createHash} from 'node:crypto'
 fs.rmSync('dist',{recursive:true,force:true})
 fs.mkdirSync('dist')
-const files=['index.html','app.js','sync.js','catalog.js','land.svg','seed.json','chart.json']
+const files=['index.html','app.js','sync.js','qrcode.js','pair-qr.js','catalog.js','land.svg','seed.json','chart.json']
 for(const file of files)fs.copyFileSync('web/'+file,'dist/'+file)
 try{
 const r=await fetch('https://kworb.net/youtube/trending/vn.html',{signal:AbortSignal.timeout(9000)})

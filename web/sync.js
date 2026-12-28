@@ -26,7 +26,24 @@ async function open(code){
   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)))
   return rpc(revision,b64(new Uint8Array([...iv,...new Uint8Array(cipher)])))
  }
- return {load,write}
+ async function invite(operation,code){
+  let envelope=null
+  if(operation==='issue'){
+   const iv=crypto.getRandomValues(new Uint8Array(12))
+   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('may-qr-v1')},key,enc.encode(code))
+   envelope=b64(new Uint8Array([...iv,...new Uint8Array(cipher)]))
+  }
+  const r=await fetch(MAY_URL+'/rest/v1/rpc/may_music_invite',{method:'POST',headers:{apikey:MAY_PUBLIC,'Content-Type':'application/json'},body:JSON.stringify({ticket:token,operation,envelope}),cache:'no-store',signal:AbortSignal.timeout(12000)})
+  if(!r.ok)throw Error('Không kết nối được máy chủ. Thử lại sau.')
+  const data=await r.json()
+  if(operation!=='claim')return data.ok
+  if(!data.ok)throw Error('Mã QR hết hạn hoặc đã dùng. Hãy tạo mã mới trên máy tính.')
+  const buf=unpack(data.payload)
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12),additionalData:enc.encode('may-qr-v1')},key,buf.slice(12))
+  return dec.decode(plain)
+ }
+ return {load,write,invite}
+
 }
 return {open,generate}
 })()
