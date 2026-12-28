@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import {createHash} from 'node:crypto'
 fs.rmSync('dist',{recursive:true,force:true})
 fs.mkdirSync('dist')
-const files=['index.html','app.js','catalog.js','land.svg','seed.json','chart.json']
+const files=['index.html','app.js','sync.js','catalog.js','land.svg','seed.json','chart.json']
 for(const file of files)fs.copyFileSync('web/'+file,'dist/'+file)
 try{
 const r=await fetch('https://kworb.net/youtube/trending/vn.html',{signal:AbortSignal.timeout(9000)})
@@ -14,6 +14,10 @@ const date=html.match(/Vietnam [|] ([0-9-]{10})/)?.[1]
 if(r.ok&&items.length&&date)fs.writeFileSync('dist/chart.json',JSON.stringify({items,date}))
 else console.warn('Using bundled chart')
 }catch{console.warn('Using bundled chart')}
+const {MAY_URL,MAY_PUBLIC}=process.env
+if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(MAY_URL||'')||!MAY_PUBLIC?.startsWith('sb_publishable_'))throw Error('Configure MAY_URL and MAY_PUBLIC using the Supabase publishable key')
+const config='const MAY_URL='+JSON.stringify(MAY_URL)+', MAY_PUBLIC='+JSON.stringify(MAY_PUBLIC)+';\n'
+fs.writeFileSync('dist/sync.js',config+fs.readFileSync('web/sync.js','utf8'))
 const hash=createHash('sha256')
 for(const f of files)hash.update(fs.readFileSync('dist/'+f))
 const sw=fs.readFileSync('web/sw.js','utf8')

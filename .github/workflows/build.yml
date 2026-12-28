@@ -18,7 +18,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: |
+      - env:
+          MAY_URL: ${{ vars.MAY_URL }}
+          MAY_PUBLIC: ${{ vars.MAY_PUBLIC }}
+        run: |
           for file in web/*.js; do node --check "$file"; done
           node build.mjs
           node test.mjs

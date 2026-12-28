@@ -13,3 +13,9 @@ Dùng Node.js 22. Chạy `node build.mjs && node test.mjs`, sau đó `python3 -m
 Bản GitHub Pages lưu bài yêu thích và khóa YouTube trong trình duyệt. Các tệp nhạc ngoại tuyến nằm trong IndexedDB. Khi xóa dữ liệu trang, bạn sẽ mất các bản lưu cục bộ. Chỉ dùng thiết bị riêng. Các trang chung origin namdtfu.github.io có thể truy cập cùng bộ nhớ trình duyệt.
 
 Chỉ dùng khóa trình duyệt đã giới hạn cho YouTube Data API v3 và website `https://namdtfu.github.io/*`. Không commit khóa hay dữ liệu cá nhân. Video YouTube phát bằng trình phát chính thức. Tính năng tải chỉ áp dụng cho tệp được phép tải.
+
+## Đồng bộ tùy chọn
+
+Chạy migration `supabase/music.sql` một lần trên dự án được chọn. Đặt biến Actions `MAY_URL` và `MAY_PUBLIC` thành URL Supabase và khóa công khai sb_publishable_. Không dùng service role. Bản dựng cục bộ cần hai biến môi trường tương tự.
+
+Chọn Đồng bộ → Tạo thư viện đồng bộ. Lưu mã ghép nối ở nơi riêng tư và nhập mã đó trên máy thứ hai. Mã được giữ trong trình duyệt và cho phép giải mã cả thư viện lẫn khóa YouTube. Không thể khôi phục thư viện nếu mất mã trên mọi máy. Tệp tải ngoại tuyến luôn lưu riêng từng máy. Dữ liệu từ website cũ không tự chuyển sang GitHub Pages.

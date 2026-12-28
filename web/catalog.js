@@ -107,23 +107,22 @@ function state(on){
  $('forget').hidden=!on
 }
 async function syncKey(){
-state(!!localStorage.getItem('may:youtube'))
+state(!!libraryKey)
 }
-syncKey();window.addEventListener('focus',syncKey)
+window.addEventListener('focus',syncKey)
 $('connect').onclick=()=>{dialog.showModal();syncKey()}
 $('cancelKey').onclick=()=>dialog.close()
 dialog.onclose=()=>{$('googleKey').value=''}
 async function modify(remove){
 let field=$('googleKey'),key=field.value.trim()
 if(!remove&&!/^AIza[\w-]{35}$/.test(key)){field.setCustomValidity('Hãy kiểm tra lại khóa API Google.');field.reportValidity();return}
-if(remove&&!confirm('Xóa khóa đã lưu trên trình duyệt này?'))return
+if(remove&&!confirm('Xóa khóa khỏi thư viện hiện tại và các máy đã ghép nối?'))return
 $('forget').disabled=$('saveKey').disabled=true
 try{
-if(remove)localStorage.removeItem('may:youtube')
-else localStorage.setItem('may:youtube',key)
+await updateData(data=>{data.key=remove?'':key})
 state(!remove);dialog.close();resetSearch();showSongs()
 if(!remove&&find.value.trim()&&!direct)search()
-else msg(remove?'Đã xóa khóa trong Mây.':'Đã lưu khóa trên trình duyệt này.')
+else msg(remove?'Đã xóa khóa trong Mây.':'Đã lưu khóa vào thư viện.')
 }catch{alert('Chưa cập nhật được khóa. Hãy kiểm tra quyền lưu dữ liệu.')}
 finally{$('forget').disabled=$('saveKey').disabled=false}
 }
@@ -140,7 +139,8 @@ async function search(more=false){
  remote={items:more?remote.items:[],busy:true,next:page,error:''}
  showSongs()
  try{
- const key=localStorage.getItem('may:youtube')
+ if(pairing()&&!libraryKey)await refresh()
+ const key=libraryKey
  if(!key){resetSearch();showSongs();dialog.showModal();return}
  const params=new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',videoSyndicated:'true',regionCode:'VN',relevanceLanguage:'vi',q,maxResults:'15'})
  if(page)params.set('pageToken',page)
@@ -173,18 +173,90 @@ $('embed').src=t.url.replace('https://music.apple.com/','https://embed.music.app
 $('external').href=t.url
 }
 function closeMusic(){activeYT=null;$('player').hidden=true;$('embed').src='about:blank';document.querySelector('footer').hidden=!current}
-function refresh(){
-try{saved=JSON.parse(localStorage.getItem('may:likes')||'[]')
-statusText.textContent='Trên máy · '+saved.length+' bài';render()}
-catch{statusText.textContent='Không đọc được thư viện'}}
-function change(t,liked){
-try{
-const {id,name,artist,free,duration,size,url}=t
-const list=JSON.parse(localStorage.getItem('may:likes')||'[]').filter(x=>x.id!==id)
-if(!liked)list.unshift({id,name,artist,free,duration,size,url,time:Date.now()})
-localStorage.setItem('may:likes',JSON.stringify(list));refresh()
-}catch{msg('Không lưu được thư viện trên máy.')}}
-window.addEventListener('storage',refresh)
+let revision=0,libraryKey='',syncing=false
+const pairing=()=>localStorage.getItem('may:pair')
+const localData=()=>({songs:JSON.parse(localStorage.getItem('may:likes')||'[]'),key:localStorage.getItem('may:youtube')||''})
+function display(data,rev){
+ revision=rev;saved=data.songs;libraryKey=data.key||''
+ statusText.textContent=(rev?'Đã đồng bộ':'Trên máy')+' · '+saved.length+' bài'
+ $('connect').textContent=libraryKey?'Đổi hoặc xóa khóa':'Kết nối YouTube'
+ $('forget').hidden=!libraryKey
+ render()
+}
+async function refresh(){
+ if(syncing||document.hidden)return
+ const code=pairing()
+ if(!code){display(localData(),0);return}
+ syncing=true
+ try{
+ const doc=await (await MaySync.open(code)).load(revision)
+ if(code!==pairing())return
+ if(doc)display(doc.data,doc.revision)
+ else statusText.textContent='Đã đồng bộ · '+saved.length+' bài'
+ }catch{statusText.textContent='Chưa kết nối đồng bộ'}
+ finally{syncing=false}
+}
+async function updateData(fn){
+ const code=pairing()
+ if(!code){
+  const data=localData();fn(data)
+  localStorage.setItem('may:likes',JSON.stringify(data.songs))
+  if(data.key)localStorage.setItem('may:youtube',data.key);else localStorage.removeItem('may:youtube')
+  display(data,0);return
+ }
+ const client=await MaySync.open(code)
+ for(let i=0;i<3;i++){
+  let doc=await client.load();fn(doc.data)
+  let r=await client.write(doc.data,doc.revision)
+  if(!r.conflict){if(code===pairing())display(doc.data,r.revision);return}
+ }
+ throw Error('Hãy thử lại.')
+}
+async function change(t,liked){
+ if(busy)return
+ busy=true
+ try{await updateData(data=>{
+ const {id,name,artist,free,duration,size,url}=t
+ data.songs=data.songs.filter(x=>x.id!==id)
+ if(!liked)data.songs.unshift({id,name,artist,free,duration,size,url,time:Date.now()})
+ })}catch{msg('Chưa lưu được. Hãy kiểm tra kết nối.') }finally{busy=false}
+}
+function pairView(){
+ const linked=!!pairing()
+ $('createPair').hidden=linked;$('joinPair').hidden=linked
+ $('linked').hidden=!linked;$('pairCode').value='';$('pairMsg').textContent=''
+ $('pairInput').value=''
+}
+$('pair').onclick=()=>{pairView();$('pairBox').showModal()}
+$('pairBox').onclose=pairView
+$('showPair').onclick=()=>{$('pairCode').value=pairing();$('pairCode').select()}
+async function pair(create){
+ const code=create?MaySync.generate():$('pairInput').value.trim()
+ $('pairMsg').textContent='Đang kết nối…'
+ $('createPair').disabled=$('joinBtn').disabled=true
+ try{
+ const client=await MaySync.open(code)
+ let doc
+ if(create){
+ const data=localData(),r=await client.write(data,0)
+ if(!r.revision)throw Error('Hãy thử lại.')
+ doc={revision:r.revision,data}
+ }else doc=await client.load()
+ localStorage.setItem('may:pair',code)
+ if(create){localStorage.removeItem('may:youtube');localStorage.removeItem('may:likes')}
+ display(doc.data,doc.revision);pairView()
+ $('pairMsg').textContent='Đã kết nối. Hãy giữ mã ghép nối ở nơi riêng tư.'
+ }catch(e){$('pairMsg').textContent=e.message}
+ finally{$('createPair').disabled=$('joinBtn').disabled=false}
+}
+$('createPair').onclick=()=>pair(true)
+$('joinPair').onsubmit=e=>{e.preventDefault();pair(false)}
+$('leavePair').onclick=()=>{
+ if(!confirm('Hãy lưu mã trước khi ngắt kết nối. Bạn cần mã đó để truy cập lại thư viện.'))return
+ localStorage.removeItem('may:pair');pairView();display(localData(),0)
+}
+window.addEventListener('storage',()=>{revision=0;refresh()})
+setInterval(()=>{if(pairing())refresh()},30000)
 fetch('./seed.json').then(r=>r.json()).then(data=>{
 for(let t of data)if(!tracks.some(x=>x.id===t.id))tracks.push(t)
 render()

@@ -1,5 +1,5 @@
 const prefix='may-music-pages-',version=prefix+'__BUILD__'
-const assets=['./','index.html','app.js','catalog.js','land.svg','seed.json','chart.json'].map(p=>new URL(p,self.registration.scope).href)
+const assets=['./','index.html','app.js','sync.js','catalog.js','land.svg','seed.json','chart.json'].map(p=>new URL(p,self.registration.scope).href)
 self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil((async()=>{
  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)
