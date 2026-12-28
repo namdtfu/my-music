@@ -1,0 +1,20 @@
+name: Build May Music
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          for file in web/*.js worker.mjs build.mjs; do node --check "$file"; done
+          node build.mjs
+          node --input-type=module --check < dist/server/index.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: may-music-worker
+          path: dist/server/index.js
