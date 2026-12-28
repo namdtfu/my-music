@@ -96,7 +96,7 @@ resetSearch()
 let id=videoId(find.value.trim())
 direct=id?{id:'yt-'+id,name:'Video YouTube · '+id,artist:'YouTube'}:null
 showSongs()
-if(id)try{let v=await (await fetch('/video?id='+id)).json();if(v.id===direct?.id&&v.name){direct=v;showSongs()}}catch{}
+if(id)try{let v=await (await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id))).json();if(direct?.id==='yt-'+id&&v.title){direct={id:'yt-'+id,name:v.title,artist:v.author_name};showSongs()}}catch{}
 }
 let remote=null,run=0
 function resetSearch(){run++;remote=null}
@@ -107,7 +107,7 @@ function state(on){
  $('forget').hidden=!on
 }
 async function syncKey(){
-try{let r=await fetch('/key',{cache:'no-store'});if(r.ok)state((await r.json()).connected)}catch{}
+state(!!localStorage.getItem('may:youtube'))
 }
 syncKey();window.addEventListener('focus',syncKey)
 $('connect').onclick=()=>{dialog.showModal();syncKey()}
@@ -116,16 +116,15 @@ dialog.onclose=()=>{$('googleKey').value=''}
 async function modify(remove){
 let field=$('googleKey'),key=field.value.trim()
 if(!remove&&!/^AIza[\w-]{35}$/.test(key)){field.setCustomValidity('Hãy kiểm tra lại khóa API Google.');field.reportValidity();return}
-if(remove&&!confirm('Xóa khóa đã lưu trên tất cả thiết bị của tài khoản này?'))return
+if(remove&&!confirm('Xóa khóa đã lưu trên trình duyệt này?'))return
 $('forget').disabled=$('saveKey').disabled=true
 try{
-let r=await fetch('/key',{method:remove?'DELETE':'PUT',headers:{'Content-Type':'application/json'},body:remove?undefined:JSON.stringify({key})})
-if(!r.ok)throw Error()
-let data=await r.json()
-state(data.connected);dialog.close();resetSearch();showSongs()
+if(remove)localStorage.removeItem('may:youtube')
+else localStorage.setItem('may:youtube',key)
+state(!remove);dialog.close();resetSearch();showSongs()
 if(!remove&&find.value.trim()&&!direct)search()
-else msg(remove?'Đã xóa khóa trong Mây.':'Đã lưu khóa cho tài khoản của bạn.')
-}catch{alert('Chưa cập nhật được khóa. Hãy kiểm tra kết nối và đăng nhập lại.')}
+else msg(remove?'Đã xóa khóa trong Mây.':'Đã lưu khóa trên trình duyệt này.')
+}catch{alert('Chưa cập nhật được khóa. Hãy kiểm tra quyền lưu dữ liệu.')}
 finally{$('forget').disabled=$('saveKey').disabled=false}
 }
 $('googleKey').oninput=e=>e.target.setCustomValidity('')
@@ -141,8 +140,11 @@ async function search(more=false){
  remote={items:more?remote.items:[],busy:true,next:page,error:''}
  showSongs()
  try{
- let r=await fetch('/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q,page}),signal:AbortSignal.timeout(18000)})
- if(r.status===409&&n===run){state(false);resetSearch();showSongs();dialog.showModal();return}
+ const key=localStorage.getItem('may:youtube')
+ if(!key){resetSearch();showSongs();dialog.showModal();return}
+ const params=new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',videoSyndicated:'true',regionCode:'VN',relevanceLanguage:'vi',q,maxResults:'15'})
+ if(page)params.set('pageToken',page)
+ let r=await fetch('https://www.googleapis.com/youtube/v3/search?'+params,{headers:{'X-Goog-Api-Key':key},credentials:'omit',referrerPolicy:'origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(18000)})
  let v=await r.json()
  if(n!==run)return
  if(!r.ok){
@@ -163,7 +165,7 @@ async function search(more=false){
 $('more').onclick=()=>search(true)
 $('searchBox').onsubmit=e=>{e.preventDefault();if(direct)ytPlay(direct);else search()}
 })()
-fetch('/trending').then(r=>r.json()).then(v=>{if(!v.items?.length)throw Error();return v}).catch(()=>fetch('/chart.json').then(r=>r.json())).then(v=>{trend=v.items||[];chartDate=v.date}).catch(()=>{}).finally(()=>{chartReady=true;showSongs()})
+fetch('./chart.json').then(r=>r.json()).then(v=>{trend=v.items||[];chartDate=v.date}).catch(()=>{}).finally(()=>{chartReady=true;showSongs()})
 function listen(t){
 activeYT=null;$('player').className='';$('ytHeart').hidden=true;$('external').textContent='Apple Music' 
 a.pause();$('player').hidden=false;document.querySelector('footer').hidden=true
@@ -171,21 +173,20 @@ $('embed').src=t.url.replace('https://music.apple.com/','https://embed.music.app
 $('external').href=t.url
 }
 function closeMusic(){activeYT=null;$('player').hidden=true;$('embed').src='about:blank';document.querySelector('footer').hidden=!current}
-async function refresh(){
-if(busy||document.hidden)return
-let v=++version
-try{let r=await fetch('/library');if(!r.ok)throw Error();let data=await r.json();if(v!==version)return
-saved=data.sort((a,b)=>(b.time||0)-(a.time||0));statusText.textContent='Đã đồng bộ · '+saved.length+' bài';render()
-}catch{statusText.textContent='Chưa kết nối thư viện đám mây'}}
-async function change(t,liked){
-if(busy)return
-busy=true;version++;statusText.textContent='Đang lưu…'
-try{let r=await fetch('/library',{method:liked?'DELETE':'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,name:t.name,artist:t.artist})})
-if(!r.ok)throw Error()
-saved=liked?saved.filter(x=>x.id!==t.id):[t,...saved];render();statusText.textContent='Đã đồng bộ · '+saved.length+' bài'
-}catch{statusText.textContent='Chưa lưu được. Hãy thử lại.'}finally{busy=false}}
-fetch('/seed.json').then(r=>r.json()).then(data=>{
+function refresh(){
+try{saved=JSON.parse(localStorage.getItem('may:likes')||'[]')
+statusText.textContent='Trên máy · '+saved.length+' bài';render()}
+catch{statusText.textContent='Không đọc được thư viện'}}
+function change(t,liked){
+try{
+const {id,name,artist,free,duration,size,url}=t
+const list=JSON.parse(localStorage.getItem('may:likes')||'[]').filter(x=>x.id!==id)
+if(!liked)list.unshift({id,name,artist,free,duration,size,url,time:Date.now()})
+localStorage.setItem('may:likes',JSON.stringify(list));refresh()
+}catch{msg('Không lưu được thư viện trên máy.')}}
+window.addEventListener('storage',refresh)
+fetch('./seed.json').then(r=>r.json()).then(data=>{
 for(let t of data)if(!tracks.some(x=>x.id===t.id))tracks.push(t)
 render()
 }).catch(()=>{rows.textContent='Chưa tải được kho nhạc.'})
-switchView(-1);refresh();window.addEventListener('focus',refresh);setInterval(refresh,20000)
+switchView(-1);refresh();window.addEventListener('focus',refresh)

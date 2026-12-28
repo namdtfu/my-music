@@ -1,19 +1,15 @@
 # Mây Music
 
-Ứng dụng nghe nhạc trên điện thoại và máy tính. Mây hỗ trợ tìm kiếm YouTube, phát video bằng trình phát chính thức, đồng bộ bài yêu thích và lưu nhạc FreePD để nghe ngoại tuyến.
+[Mở ứng dụng trên GitHub Pages](https://namdtfu.github.io/my-music/)
 
-## Cấu trúc
+Mỗi lần đẩy lên `main`, GitHub Actions kiểm tra JavaScript và dữ liệu, tạo thư mục tĩnh `dist` rồi triển khai lên Pages. Pull request chỉ chạy kiểm tra. Có thể chạy thủ công trong Actions → Deploy Mây Music. Lịch hằng ngày cập nhật bảng nhạc nếu nguồn Kworb khả dụng.
 
-- `web/` chứa giao diện, danh mục và service worker.
-- `worker.mjs` xử lý tìm kiếm, thư viện và khóa theo tài khoản.
-- `node build.mjs` tạo Worker tại `dist/server/index.js`. Dùng Node.js 22 trở lên.
+## Phát triển
 
-## Triển khai
+Dùng Node.js 22. Chạy `node build.mjs && node test.mjs`, sau đó `python3 -m http.server 8080 --directory dist`. Mã giao diện ở `web/`. Worker cũ không nằm trong bản xuất bản.
 
-Nhánh chính là `main`. GitHub Actions kiểm tra cú pháp, đóng gói và lưu bản dựng. Máy chủ chạy ứng dụng được quản lý riêng.
+## Dữ liệu
 
-Worker cần kho R2 với binding `BUCKET` và secret `MAY_VAULT_KEY` là 32 byte ngẫu nhiên mã hóa Base64. Giữ nguyên secret giữa các lần triển khai để đọc được khóa đã lưu. Không đưa khóa Google, secret, tệp môi trường hoặc dữ liệu người dùng vào Git.
+Bản GitHub Pages lưu bài yêu thích và khóa YouTube trong trình duyệt. Các tệp nhạc ngoại tuyến nằm trong IndexedDB. Khi xóa dữ liệu trang, bạn sẽ mất các bản lưu cục bộ. Chỉ dùng thiết bị riêng. Các trang chung origin namdtfu.github.io có thể truy cập cùng bộ nhớ trình duyệt.
 
-Máy chủ phải đặt sau lớp xác thực đáng tin cậy. Lớp này phải bỏ mọi giá trị `oai-authenticated-user-id` do trình duyệt gửi rồi đặt lại bằng mã người dùng đã xác minh. Không mở trực tiếp Worker ra Internet khi chưa có lớp xác thực này.
-
-Khi đổi tên miền, cập nhật hướng dẫn kết nối trong `web/index.html` và giới hạn tên miền trong Google Cloud. GitHub Pages chỉ phục vụ nội dung tĩnh nên không chạy được các API của Mây.
+Chỉ dùng khóa trình duyệt đã giới hạn cho YouTube Data API v3 và website `https://namdtfu.github.io/*`. Không commit khóa hay dữ liệu cá nhân. Video YouTube phát bằng trình phát chính thức. Tính năng tải chỉ áp dụng cho tệp được phép tải.

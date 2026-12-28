@@ -1,4 +1,12 @@
-const cacheName='may-6'
-self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(['./','./index.html','./land.svg','./app.js','./catalog.js','./seed.json','./chart.json'])))
-self.onfetch=e=>{let u=new URL(e.request.url);if(u.origin===location.origin&&['/','/index.html','/land.svg','/app.js','/catalog.js','/seed.json','/chart.json'].includes(u.pathname))e.respondWith(fetch(e.request).catch(()=>caches.open(cacheName).then(c=>c.match(e.request,{ignoreSearch:true}))))}
-self.onactivate=e=>e.waitUntil(self.clients.claim())
+const prefix='may-music-pages-',version=prefix+'__BUILD__'
+const assets=['./','index.html','app.js','catalog.js','land.svg','seed.json','chart.json'].map(p=>new URL(p,self.registration.scope).href)
+self.oninstall=e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets)).then(()=>self.skipWaiting()))
+self.onactivate=e=>e.waitUntil((async()=>{
+ for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==version)await caches.delete(k)
+ await self.clients.claim()
+})())
+self.onfetch=e=>{
+ const u=new URL(e.request.url);u.search=''
+ if(e.request.method!=='GET'||!assets.includes(u.href))return
+ e.respondWith(fetch(e.request).then(r=>{if(!r.ok)throw Error();return r}).catch(async()=>await (await caches.open(version)).match(u.href)||Response.error()))
+}
